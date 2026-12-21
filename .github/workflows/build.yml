@@ -1,0 +1,33 @@
+
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          mkdir proj
+          unzip -o -q "$(ls *.zip | head -n 1)" -d proj
+          cd proj && if [ ! -f build.gradle ]; then cd "$(dirname "$(find . -name build.gradle | head -n 1)")"; fi
+          echo "PROJ=$(pwd)" >> $GITHUB_ENV
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Download Gradle 2.14.1 and MCP mappings
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-2.14.1-bin.zip
+          unzip -q gradle-2.14.1-bin.zip
+          wget -q -O mcp.zip https://maven.minecraftforge.net/de/oceanlabs/mcp/mcp_stable/22-1.8.9/mcp_stable-22-1.8.9.zip
+      - name: Convert source names to MCP
+        run: cd "$PROJ" && python3 tools/srg2mcp.py "$GITHUB_WORKSPACE/mcp.zip"
+      - name: Build
+        run: cd "$PROJ" && "$GITHUB_WORKSPACE/gradle-2.14.1/bin/gradle" setupCIWorkspace build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BadlionClient-jar
+          path: ${{ env.PROJ }}/build/libs/*.jar
